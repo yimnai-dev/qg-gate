@@ -1,3 +1,7 @@
+# This workflow checks the lockfiles and installs nothing. Every job that installs must use a frozen lockfile, or it takes
+# packages that nothing has checked from the registry: pnpm install --frozen-lockfile, yarn install --immutable (Yarn 2+),
+# yarn install --frozen-lockfile (Yarn 1), or for npm:
+# npm ci --allow-remote=none --allow-git=none --allow-file=none --allow-directory=none
 name: QuantumGuard Lock 2
 on:
   workflow_call:
@@ -9,7 +13,7 @@ on:
 permissions: {}
 env:
   CONTROL: https://quantumguard.yimnai-nerus.workers.dev
-  BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-b6f8bd2cfe6a95a48195c0b1
+  BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-4352e74d3297f1b98f0dabc7
 jobs:
   lock2:
     runs-on: ubuntu-24.04
@@ -41,7 +45,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSL --retry 3 "$BIN/qg-verify" -o qg-verify
-          echo 'f2d7da781d445710e9f47fae12c6479c8cec873dcc920c33179edae50e8cc2d8  qg-verify' | sha256sum -c -
+          echo 'f9df94adaabd7fa852f84be6f1fbd2141ebe8a48f1e5c88dae3526c60d444173  qg-verify' | sha256sum -c -
           chmod +x qg-verify
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,6 +82,6 @@ jobs:
       - name: Annotate new cryptography findings
         run: |
           curl -fsSL --retry 3 "$BIN/qg" -o "$RUNNER_TEMP/qg"
-          echo "fb0073e2addc841e3dc7aeb3c0c44e8c15c451ebde04cb79bef9de02429cff58  $RUNNER_TEMP/qg" | sha256sum -c -
+          echo "4baea8894b81ba3eeec3c0d37dd6250de70263db2e426a58a681e76f636a4362  $RUNNER_TEMP/qg" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/qg"
           "$RUNNER_TEMP/qg" advise -format github
