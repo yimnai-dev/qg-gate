@@ -1,0 +1,83 @@
+name: QuantumGuard signed release
+on:
+  workflow_call:
+    inputs:
+      lock-run-id:
+        type: string
+        required: true
+      policy-revision:
+        type: string
+        required: true
+permissions: {contents: read, id-token: write}
+jobs:
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Build the application archive and CycloneDX CBOM
+        env:
+          BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-e54471a19a25d5356e423729
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "$BIN/qg" -o qg
+          curl -fsSL --retry 3 "$BIN/qg-verify" -o qg-verify
+          echo '29836cc489aa3808518835fb9f3c2134b7cc2c481ba833b509ef3aaeb0812dbf  qg' | sha256sum -c -
+          echo '8a6966395f9765b3c95b0ec7ec918a5ac2aaff230c122d46b8ad3d81689c7554  qg-verify' | sha256sum -c -
+          chmod +x qg qg-verify
+          mkdir release empty
+          cd "$GITHUB_WORKSPACE"
+          git archive --format=tar.gz -o "$RUNNER_TEMP/release/app.tar.gz" "$GITHUB_SHA" -- app.js package.json package-lock.json
+          "$RUNNER_TEMP/qg" advise -base-dir "$RUNNER_TEMP/empty" -cbom "$RUNNER_TEMP/release/cbom.json"
+      - name: Sign with keyless Sigstore
+        working-directory: ${{ runner.temp }}/release
+        run: cosign sign-blob --yes --bundle bundle.json app.tar.gz
+      - name: Request the separate QuantumGuard countersignature
+        working-directory: ${{ runner.temp }}/release
+        env:
+          LOCK_RUN_ID: ${{ inputs.lock-run-id }}
+        shell: python
+        run: |
+          import base64, hashlib, json, os, re, urllib.parse, urllib.request
+          from pathlib import Path
+          control = "https://quantumguard.yimnai-nerus.workers.dev"
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&" + urllib.parse.urlencode({"audience": control})
+          auth = {"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}
+          token = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=auth)))["value"]
+          form = urllib.parse.urlencode(dict(grant_type="urn:ietf:params:oauth:grant-type:token-exchange",
+              subject_token_type="urn:ietf:params:oauth:token-type:jwt", subject_token=token, scope="release:sign"))
+          access = json.load(urllib.request.urlopen(control + "/v1/token", form.encode()))["access_token"]
+          ref = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))["job_workflow_ref"]
+          if not re.fullmatch(r"yimnai-dev/qg-gate/\.github/workflows/release\.yml@[a-f0-9]{40}", ref):
+              raise SystemExit("Expected the pinned release workflow")
+          Path("../workflow-ref").write_text(ref)
+          def digest(path):
+              return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+          body = dict(artifactSha256=digest("app.tar.gz"), cbomSha256=digest("cbom.json"),
+                      sigstoreBundle=json.loads(Path("bundle.json").read_bytes()),
+                      lockRunId=os.environ["LOCK_RUN_ID"], runId=os.environ["GITHUB_RUN_ID"])
+          headers = {"Authorization": "Bearer " + access, "Content-Type": "application/json"}
+          req = urllib.request.Request(control + "/v1/releases", json.dumps(body).encode(), headers)
+          Path("countersig.json").write_bytes(urllib.request.urlopen(req).read())
+      - name: Verify the release before upload
+        working-directory: ${{ runner.temp }}/release
+        env:
+          REVISION: ${{ inputs.policy-revision }}
+        shell: bash
+        run: |
+          [[ $REVISION =~ ^[1-9][0-9]*$ ]]
+          ../qg-verify release -artifact app.tar.gz -bundle bundle.json -cbom cbom.json -countersig countersig.json \
+            -repo "$GITHUB_REPOSITORY" -repository-id "$GITHUB_REPOSITORY_ID" \
+            -workflow "$(cat ../workflow-ref)" -min-policy-revision "$REVISION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error

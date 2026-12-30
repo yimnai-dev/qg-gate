@@ -1,0 +1,82 @@
+name: QuantumGuard Lock 2
+on:
+  workflow_call:
+    outputs:
+      lock-run-id:
+        value: ${{ jobs.lock2.outputs.lock-run-id }}
+      policy-revision:
+        value: ${{ jobs.lock2.outputs.policy-revision }}
+permissions: {}
+env:
+  CONTROL: https://quantumguard.yimnai-nerus.workers.dev
+  BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-e54471a19a25d5356e423729
+jobs:
+  lock2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {contents: read, id-token: write, statuses: write}
+    outputs:
+      lock-run-id: ${{ steps.verify.outputs.lock-run-id }}
+      policy-revision: ${{ steps.verify.outputs.policy-revision }}
+    steps:
+      - name: Resolve the trusted organisation before checkout
+        id: trust
+        shell: python
+        run: |
+          import base64, json, os, re, urllib.parse, urllib.request
+          control = os.environ["CONTROL"]
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&" + urllib.parse.urlencode({"audience": control})
+          auth = {"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}
+          token = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=auth)))["value"]
+          form = urllib.parse.urlencode(dict(grant_type="urn:ietf:params:oauth:grant-type:token-exchange",
+              subject_token_type="urn:ietf:params:oauth:token-type:jwt", subject_token=token, scope="ci:attest"))
+          access = json.load(urllib.request.urlopen(control + "/v1/token", form.encode()))["access_token"]
+          org = json.loads(base64.urlsafe_b64decode(access.split(".")[1] + "=="))["org"]
+          if not re.fullmatch("[a-z0-9][a-z0-9-]*", org):
+              raise SystemExit("Invalid organisation")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("org=" + org, file=out)
+      - name: Verify the pinned binary
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 "$BIN/qg-verify" -o qg-verify
+          echo '8a6966395f9765b3c95b0ec7ec918a5ac2aaff230c122d46b8ad3d81689c7554  qg-verify' | sha256sum -c -
+          chmod +x qg-verify
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify all lockfiles and attest to control
+        id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORG: ${{ steps.trust.outputs.org }}
+        shell: bash
+        run: |
+          size=0 serial=0
+          # -attest exchanges this job's OIDC token and posts both passes and failures.
+          report="$RUNNER_TEMP/report.json"
+          "$RUNNER_TEMP/qg-verify" lockfile -org "$ORG" -control "$CONTROL" -attest -format json \
+            -min-checkpoint "$size" -min-status-serial "$serial" > "$report"
+          jq -er 'select(.passed and .attestation.result=="PASSED" and .attestation.statusState=="success")
+            | .attestation.lockRunId | select(test("^lock_[0-9a-f-]{36}$")) | "lock-run-id=\(.)"' "$report" >> "$GITHUB_OUTPUT"
+          jq -er '.vsa.predicate.policy.uri | capture("/policy/(?<rev>[1-9][0-9]*)$") | "policy-revision=\(.rev)"' "$report" >> "$GITHUB_OUTPUT"
+
+  advisor:
+    if: github.event_name == 'pull_request'
+    permissions: {contents: read}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Annotate new cryptography findings
+        run: |
+          curl -fsSL --retry 3 "$BIN/qg" -o "$RUNNER_TEMP/qg"
+          echo "29836cc489aa3808518835fb9f3c2134b7cc2c481ba833b509ef3aaeb0812dbf  $RUNNER_TEMP/qg" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/qg"
+          "$RUNNER_TEMP/qg" advise -format github
