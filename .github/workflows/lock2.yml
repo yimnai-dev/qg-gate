@@ -30,7 +30,8 @@ jobs:
           token = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=auth)))["value"]
           form = urllib.parse.urlencode(dict(grant_type="urn:ietf:params:oauth:grant-type:token-exchange",
               subject_token_type="urn:ietf:params:oauth:token-type:jwt", subject_token=token, scope="ci:attest"))
-          access = json.load(urllib.request.urlopen(control + "/v1/token", form.encode()))["access_token"]
+          agent = {"User-Agent": "quantumguard-gate"}
+          access = json.load(urllib.request.urlopen(urllib.request.Request(control + "/v1/token", form.encode(), agent)))["access_token"]
           org = json.loads(base64.urlsafe_b64decode(access.split(".")[1] + "=="))["org"]
           if not re.fullmatch("[a-z0-9][a-z0-9-]*", org):
               raise SystemExit("Invalid organisation")
