@@ -24,13 +24,13 @@ jobs:
           cosign-release: v3.1.5
       - name: Build the application archive and CycloneDX CBOM
         env:
-          BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-7202e431c81cbee103d42a46
+          BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-601a3cd986e6f6dfe9f6a5a8
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 "$BIN/qg" -o qg
           curl -fsSL --retry 3 "$BIN/qg-verify" -o qg-verify
           echo 'db3def34f08d6128a01a6c9771a1bd9288b552cd058c96245203fc12d6b20a60  qg' | sha256sum -c -
-          echo 'ee0364290f50688a4323b2feff73b0d3cb98f9ba8a7e0a215e03e4c1d9d92df2  qg-verify' | sha256sum -c -
+          echo '1378288f911f8bc4f60d7cf8c29a0207da74b6dd6a1e4658f54c62f9c8118feb  qg-verify' | sha256sum -c -
           chmod +x qg qg-verify
           mkdir release empty
           cd "$GITHUB_WORKSPACE"
@@ -45,7 +45,7 @@ jobs:
           LOCK_RUN_ID: ${{ inputs.lock-run-id }}
         shell: python
         run: |
-          import base64, hashlib, json, os, re, urllib.parse, urllib.request
+          import base64, hashlib, json, os, re, urllib.error, urllib.parse, urllib.request
           from pathlib import Path
           control = "https://quantumguard.yimnai-nerus.workers.dev"
           url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&" + urllib.parse.urlencode({"audience": control})
@@ -66,7 +66,10 @@ jobs:
                       lockRunId=os.environ["LOCK_RUN_ID"], runId=os.environ["GITHUB_RUN_ID"])
           headers = {**agent, "Authorization": "Bearer " + access, "Content-Type": "application/json"}
           req = urllib.request.Request(control + "/v1/releases", json.dumps(body).encode(), headers)
-          Path("countersig.json").write_bytes(urllib.request.urlopen(req).read())
+          try:
+              Path("countersig.json").write_bytes(urllib.request.urlopen(req).read())
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"QuantumGuard answered {error.code}: {error.read().decode(errors='replace')}")
       - name: Verify the release before upload
         working-directory: ${{ runner.temp }}/release
         env:

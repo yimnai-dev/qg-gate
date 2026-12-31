@@ -13,7 +13,7 @@ on:
 permissions: {}
 env:
   CONTROL: https://quantumguard.yimnai-nerus.workers.dev
-  BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-7202e431c81cbee103d42a46
+  BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-601a3cd986e6f6dfe9f6a5a8
 jobs:
   lock2:
     runs-on: ubuntu-24.04
@@ -45,7 +45,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSL --retry 3 "$BIN/qg-verify" -o qg-verify
-          echo 'ee0364290f50688a4323b2feff73b0d3cb98f9ba8a7e0a215e03e4c1d9d92df2  qg-verify' | sha256sum -c -
+          echo '1378288f911f8bc4f60d7cf8c29a0207da74b6dd6a1e4658f54c62f9c8118feb  qg-verify' | sha256sum -c -
           chmod +x qg-verify
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
