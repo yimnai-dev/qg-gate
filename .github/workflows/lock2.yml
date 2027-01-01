@@ -13,7 +13,7 @@ on:
 permissions: {}
 env:
   CONTROL: https://quantumguard.yimnai-nerus.workers.dev
-  BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-2fe5daa649e4a4b3691e0355
+  BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-25c55ebbf92e951b05b067b0
 jobs:
   lock2:
     runs-on: ubuntu-24.04
@@ -44,8 +44,8 @@ jobs:
       - name: Verify the pinned binary
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL --retry 3 "$BIN/qg-verify" -o qg-verify
-          echo '3a5d1e75afcc7d4a6a7f951ece11c15bf185843ef9ad58358a25515e18ffaaec  qg-verify' | sha256sum -c -
+          curl -fsSL --retry 3 "$BIN/qg-verify-linux-amd64" -o qg-verify
+          echo 'e3c133603dcccfcfd78e64cf427f291f85627101536cd1edbec199abbc399ce4  qg-verify' | sha256sum -c -
           chmod +x qg-verify
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,7 +81,7 @@ jobs:
           fetch-depth: 2
       - name: Annotate new cryptography findings
         run: |
-          curl -fsSL --retry 3 "$BIN/qg" -o "$RUNNER_TEMP/qg"
-          echo "4e7b8746002c07a9ad9c04e654a074dc70cfeb5dc6249c11397f7092bd55dd06  $RUNNER_TEMP/qg" | sha256sum -c -
+          curl -fsSL --retry 3 "$BIN/qg-linux-amd64" -o "$RUNNER_TEMP/qg"
+          echo "9287413ece8a2f6b9441d84120433ed7a188d05716b38885d4450ce74e80c330  $RUNNER_TEMP/qg" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/qg"
           "$RUNNER_TEMP/qg" advise -format github
