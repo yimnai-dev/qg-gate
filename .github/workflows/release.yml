@@ -24,13 +24,13 @@ jobs:
           cosign-release: v3.1.5
       - name: Build the application archive and CycloneDX CBOM
         env:
-          BIN: https://github.com/quantumguard-dev/qg-gate/releases/download/tools-f38fedfe463bd3a6121135bb
+          BIN: https://github.com/quantumguard-dev/qg-gate/releases/download/tools-cea1f476b27ef07603ad08ae
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 "$BIN/qg-linux-amd64" -o qg
           curl -fsSL --retry 3 "$BIN/qg-verify-linux-amd64" -o qg-verify
-          echo '5d89fdbdd91f1f0b8f710d976790c59dc1d62d0f0a37dd1ce47d4f587e326177  qg' | sha256sum -c -
-          echo '74eadcd2771eb69ac89e5803a3bb54a9d2c22a4017650c15a7098baeaa3bbe30  qg-verify' | sha256sum -c -
+          echo 'a9930f64b3e384d806f9e56731f8c2bc694965fa4ea9d801f685e7459f20ff2b  qg' | sha256sum -c -
+          echo '7c1915cda3036c50cef16ef3840cf63aa8acad8d4a4c1c72c1a60d16c9b62333  qg-verify' | sha256sum -c -
           chmod +x qg qg-verify
           mkdir release empty
           cd "$GITHUB_WORKSPACE"
