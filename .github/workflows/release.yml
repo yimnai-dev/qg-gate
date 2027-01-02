@@ -24,13 +24,13 @@ jobs:
           cosign-release: v3.1.5
       - name: Build the application archive and CycloneDX CBOM
         env:
-          BIN: https://github.com/yimnai-dev/qg-gate/releases/download/tools-2aec47d65934b1fdcd38de13
+          BIN: https://github.com/quantumguard-dev/qg-gate/releases/download/tools-f38fedfe463bd3a6121135bb
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 "$BIN/qg-linux-amd64" -o qg
           curl -fsSL --retry 3 "$BIN/qg-verify-linux-amd64" -o qg-verify
-          echo 'cffb9294a056a889c00cbbbd42e2b89fdce49a8e2929f583c7e4581c64631b35  qg' | sha256sum -c -
-          echo '927f71beb49b0715497a6df2bea8375c1b2d5b53272e76327abcbe266453a961  qg-verify' | sha256sum -c -
+          echo '5d89fdbdd91f1f0b8f710d976790c59dc1d62d0f0a37dd1ce47d4f587e326177  qg' | sha256sum -c -
+          echo '74eadcd2771eb69ac89e5803a3bb54a9d2c22a4017650c15a7098baeaa3bbe30  qg-verify' | sha256sum -c -
           chmod +x qg qg-verify
           mkdir release empty
           cd "$GITHUB_WORKSPACE"
@@ -47,7 +47,7 @@ jobs:
         run: |
           import base64, hashlib, json, os, re, urllib.error, urllib.parse, urllib.request
           from pathlib import Path
-          control = "https://quantumguard.yimnai-nerus.workers.dev"
+          control = "https://api.quantumguard.dev"
           url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&" + urllib.parse.urlencode({"audience": control})
           auth = {"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}
           token = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=auth)))["value"]
@@ -56,7 +56,7 @@ jobs:
           agent = {"User-Agent": "quantumguard-gate"}
           access = json.load(urllib.request.urlopen(urllib.request.Request(control + "/v1/token", form.encode(), agent)))["access_token"]
           ref = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))["job_workflow_ref"]
-          if not re.fullmatch(r"yimnai-dev/qg-gate/\.github/workflows/release\.yml@[a-f0-9]{40}", ref):
+          if not re.fullmatch(r"quantumguard-dev/qg-gate/\.github/workflows/release\.yml@[a-f0-9]{40}", ref):
               raise SystemExit("Expected the pinned release workflow")
           Path("../workflow-ref").write_text(ref)
           def digest(path):
